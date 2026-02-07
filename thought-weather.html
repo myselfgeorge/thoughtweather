@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Thought Weather</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Outfit:wght@200;300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --text-soft: rgba(255,255,255,0.7);
+    --text-softer: rgba(255,255,255,0.4);
+    --ui-bg: rgba(0,0,0,0.15);
+    --ui-bg-hover: rgba(0,0,0,0.25);
+  }
+
+  body {
+    overflow: hidden;
+    background: #0a0a1a;
+    font-family: 'Outfit', sans-serif;
+    font-weight: 200;
+    color: white;
+    cursor: default;
+    -webkit-user-select: none;
+    user-select: none;
+    height: 100dvh;
+    width: 100vw;
+  }
+
+  canvas#sky {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+  }
+
+  /* ─── Intro Screen ─── */
+  #intro {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: linear-gradient(180deg, #0f1729 0%, #1a2744 50%, #2a3a5c 100%);
+    transition: opacity 1.5s ease, visibility 1.5s ease;
+    text-align: center;
+    padding: 2rem;
+  }
+  #intro.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+  #intro h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-size: clamp(2.4rem, 6vw, 4.2rem);
+    letter-spacing: 0.08em;
+    margin-bottom: 1rem;
+    opacity: 0;
+    animation: fadeUp 1.5s ease 0.3s forwards;
+  }
+  #intro p {
+    max-width: 480px;
+    font-size: clamp(0.9rem, 2.2vw, 1.05rem);
+    line-height: 1.7;
+    color: var(--text-soft);
+    margin-bottom: 2.5rem;
+    opacity: 0;
+    animation: fadeUp 1.5s ease 0.8s forwards;
+  }
+  #intro button {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 300;
+    font-size: 1rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: white;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 0.9rem 2.8rem;
+    border-radius: 60px;
+    cursor: pointer;
+    transition: all 0.4s ease;
+    opacity: 0;
+    animation: fadeUp 1.5s ease 1.3s forwards;
+  }
+  #intro button:hover { background: rgba(255,255,255,0.15); border-color: rgba(255,255,255,0.4); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ─── Thought Input ─── */
+  #thought-area {
+    position: fixed;
+    bottom: 100px;
+    left: 50%; transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+  }
+  #thought-area.visible { opacity: 1; }
+
+  #thought-input {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: clamp(1rem, 2.5vw, 1.2rem);
+    color: white;
+    background: var(--ui-bg);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 40px;
+    padding: 0.7rem 1.5rem;
+    width: clamp(240px, 50vw, 400px);
+    outline: none;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: border-color 0.3s;
+  }
+  #thought-input::placeholder { color: rgba(255,255,255,0.3); }
+  #thought-input:focus { border-color: rgba(255,255,255,0.3); }
+
+  #release-btn {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 300;
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-soft);
+    background: var(--ui-bg);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 30px;
+    padding: 0.7rem 1.3rem;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.3s;
+    white-space: nowrap;
+  }
+  #release-btn:hover { background: var(--ui-bg-hover); color: white; }
+
+  /* ─── Breathing Guide ─── */
+  #breath-guide {
+    position: fixed;
+    bottom: 35%;
+    left: 50%; transform: translateX(-50%);
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    opacity: 0;
+    transition: opacity 1s ease;
+    pointer-events: none;
+  }
+  #breath-guide.visible { opacity: 1; }
+
+  #breath-circle {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.25);
+    animation: breathe 8s ease-in-out infinite;
+    position: relative;
+  }
+  #breath-circle::after {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+    animation: breathe-inner 8s ease-in-out infinite;
+  }
+  #breath-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-softer);
+    transition: color 0.5s;
+  }
+
+  @keyframes breathe {
+    0%, 100% { transform: scale(1); border-color: rgba(255,255,255,0.2); }
+    25% { transform: scale(1.5); border-color: rgba(255,255,255,0.4); }
+    50% { transform: scale(1.5); border-color: rgba(255,255,255,0.35); }
+    75% { transform: scale(1); border-color: rgba(255,255,255,0.2); }
+  }
+  @keyframes breathe-inner {
+    0%, 100% { transform: scale(1); opacity: 0.3; }
+    25% { transform: scale(1.3); opacity: 0.7; }
+    50% { transform: scale(1.3); opacity: 0.6; }
+    75% { transform: scale(1); opacity: 0.3; }
+  }
+
+  /* ─── Wisdom Whispers ─── */
+  #wisdom {
+    position: fixed;
+    top: 40px;
+    left: 50%; transform: translateX(-50%);
+    z-index: 20;
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+    color: rgba(255,255,255,0.45);
+    text-align: center;
+    max-width: 500px;
+    padding: 0 1.5rem;
+    opacity: 0;
+    transition: opacity 2s ease;
+    pointer-events: none;
+  }
+  #wisdom.visible { opacity: 1; }
+
+  /* ─── Sound Toggle ─── */
+  #sound-toggle {
+    position: fixed;
+    top: 20px; right: 20px;
+    z-index: 30;
+    background: var(--ui-bg);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 50%;
+    width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    color: var(--text-soft);
+    font-size: 1.1rem;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: all 0.3s;
+    opacity: 0;
+  }
+  #sound-toggle.visible { opacity: 1; }
+  #sound-toggle:hover { background: var(--ui-bg-hover); }
+
+  /* ─── Cloud Counter ─── */
+  #cloud-counter {
+    position: fixed;
+    top: 22px; left: 22px;
+    z-index: 20;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-softer);
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  #cloud-counter.visible { opacity: 1; }
+
+  /* ─── Session Timer ─── */
+  #session-timer {
+    position: fixed;
+    top: 22px; left: 50%; transform: translateX(-50%);
+    z-index: 20;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--text-softer);
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  #session-timer.visible { opacity: 1; }
+
+  /* ─── Credits ─── */
+  #credits {
+    position: fixed;
+    bottom: 6px; left: 12px;
+    z-index: 20;
+    font-size: 0.55rem;
+    color: rgba(255,255,255,0.18);
+    text-align: left;
+    line-height: 1.6;
+    max-width: 400px;
+  }
+  #credits a {
+    color: rgba(255,255,255,0.28);
+    text-decoration: none;
+    transition: color 0.3s;
+  }
+  #credits a:hover { color: rgba(255,255,255,0.5); }
+
+  /* ─── Completion Overlay ─── */
+  #completion {
+    position: fixed; 
+    bottom: 0; left: 0; right: 0;
+    z-index: 90;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center;
+    padding: 2rem 2rem 3rem;
+    opacity: 0; visibility: hidden;
+    transition: opacity 3s ease, visibility 3s ease;
+    pointer-events: none;
+    background: linear-gradient(to top, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.1) 60%, transparent 100%);
+  }
+  #completion.visible { opacity: 1; visibility: visible; pointer-events: auto; }
+  #completion h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-size: clamp(1.8rem, 4.5vw, 3rem);
+    letter-spacing: 0.06em;
+    margin-bottom: 1rem;
+  }
+  #completion .stats {
+    font-size: 0.85rem;
+    color: var(--text-soft);
+    line-height: 1.8;
+    margin-bottom: 2rem;
+    max-width: 360px;
+  }
+  #completion button {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 300;
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: white;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 0.8rem 2.2rem;
+    border-radius: 40px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  #completion button:hover { background: rgba(255,255,255,0.15); }
+</style>
+</head>
+<body>
+
+<canvas id="sky"></canvas>
+
+<!-- Intro -->
+<div id="intro">
+  <h1>Thought Weather</h1>
+  <p>Your mind is a sky. Thoughts are weather, not who you are. Release what's on your mind and watch it drift, dissolve, and pass. You cannot force thoughts away. You can only sit with the sky.</p>
+  <button id="begin-btn">Begin Sitting</button>
+</div>
+
+<!-- UI Overlays -->
+<div id="cloud-counter"></div>
+<div id="session-timer"></div>
+<div id="wisdom"></div>
+
+<div id="thought-area">
+  <input type="text" id="thought-input" placeholder="Release a thought into the sky..." maxlength="80" autocomplete="off" />
+  <button id="release-btn">Let go</button>
+</div>
+
+<div id="breath-guide">
+  <div id="breath-circle"></div>
+  <div id="breath-label">breathe</div>
+</div>
+
+<button id="sound-toggle" title="Toggle sound">♪</button>
+
+<div id="credits">
+  Type whatever is on your mind, then let it go. Watch it become a cloud. You can't erase it; it dissolves on its own. That's the whole practice.<br>
+  Conceptualization &amp; design by <a href="https://www.linkedin.com/in/beingbabu/" target="_blank" rel="noopener">Professor Babu George</a>
+</div>
+
+<!-- Completion -->
+<div id="completion">
+  <h2>The sky clears.</h2>
+  <div class="stats" id="completion-stats"></div>
+  <button id="restart-btn">Sit again</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// THOUGHT WEATHER SYSTEM
+// A mindfulness experience encoded as weather simulation
+// ═══════════════════════════════════════════════════════
+
+(() => {
+  'use strict';
+
+  // ─── Canvas Setup ───
+  const canvas = document.getElementById('sky');
+  const ctx = canvas.getContext('2d');
+  let W, H;
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ─── State ───
+  let started = false;
+  let sessionStart = 0;
+  let sessionDuration = 0; // tracked in seconds
+  let totalThoughtsReleased = 0;
+  let totalThoughtsDissolved = 0;
+  let skyPhase = 0; // 0 to 1, controls sky color cycle
+  let mouseX = W / 2, mouseY = H / 2;
+  let mouseActive = false;
+  let soundEnabled = false;
+  let audioCtx = null;
+  let completed = false;
+
+  // ─── Sky Colors ───
+  // We cycle through phases: twilight -> dawn -> day -> golden hour -> dusk -> night
+  const skyStages = [
+    // night/start
+    { top: [15, 20, 45], mid: [25, 35, 65], bot: [35, 50, 85], stars: 0.8 },
+    // pre-dawn
+    { top: [20, 30, 60], mid: [50, 45, 75], bot: [90, 70, 90], stars: 0.3 },
+    // dawn
+    { top: [45, 65, 120], mid: [140, 110, 130], bot: [200, 140, 110], stars: 0 },
+    // morning
+    { top: [80, 130, 190], mid: [130, 175, 215], bot: [180, 200, 220], stars: 0 },
+    // midday
+    { top: [100, 160, 220], mid: [150, 195, 235], bot: [190, 215, 240], stars: 0 },
+    // golden hour
+    { top: [80, 120, 180], mid: [180, 140, 110], bot: [220, 160, 90], stars: 0 },
+    // dusk
+    { top: [40, 50, 90], mid: [100, 70, 90], bot: [160, 100, 80], stars: 0.2 },
+    // night again
+    { top: [12, 16, 38], mid: [20, 28, 55], bot: [30, 40, 70], stars: 0.9 },
+  ];
+
+  function lerpColor(a, b, t) {
+    return a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  }
+
+  function getSkyColors(phase) {
+    const total = skyStages.length;
+    const scaled = phase * total;
+    const idx = Math.floor(scaled) % total;
+    const next = (idx + 1) % total;
+    const t = scaled - Math.floor(scaled);
+    const smooth = t * t * (3 - 2 * t); // smoothstep
+    return {
+      top: lerpColor(skyStages[idx].top, skyStages[next].top, smooth),
+      mid: lerpColor(skyStages[idx].mid, skyStages[next].mid, smooth),
+      bot: lerpColor(skyStages[idx].bot, skyStages[next].bot, smooth),
+      stars: skyStages[idx].stars + (skyStages[next].stars - skyStages[idx].stars) * smooth
+    };
+  }
+
+  // ─── Stars ───
+  const stars = Array.from({ length: 120 }, () => ({
+    x: Math.random(),
+    y: Math.random() * 0.6,
+    size: Math.random() * 1.8 + 0.3,
+    twinkleSpeed: Math.random() * 2 + 1,
+    twinkleOffset: Math.random() * Math.PI * 2
+  }));
+
+  function drawStars(alpha, time) {
+    if (alpha < 0.02) return;
+    stars.forEach(s => {
+      const twinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(time * s.twinkleSpeed + s.twinkleOffset));
+      ctx.beginPath();
+      ctx.arc(s.x * W, s.y * H, s.size, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 240, ${alpha * twinkle})`;
+      ctx.fill();
+    });
+  }
+
+  // ─── Clouds ───
+  const clouds = [];
+  const CLOUD_LIFESPAN_BASE = 35; // seconds base, varies by type
+  const MAX_CLOUDS = 20;
+
+  const cloudTypes = {
+    storm:   { color: [60, 65, 80],   opacity: 0.7,  size: 1.3,  speed: 0.3, lifeMultiplier: 1.4, label: 'heavy' },
+    grey:    { color: [100, 105, 120], opacity: 0.55, size: 1.1,  speed: 0.5, lifeMultiplier: 1.2, label: 'overcast' },
+    normal:  { color: [180, 185, 195], opacity: 0.45, size: 1.0,  speed: 0.7, lifeMultiplier: 1.0, label: 'passing' },
+    light:   { color: [210, 215, 225], opacity: 0.35, size: 0.85, speed: 1.0, lifeMultiplier: 0.8, label: 'wispy' },
+    golden:  { color: [240, 210, 160], opacity: 0.35, size: 0.9,  speed: 0.8, lifeMultiplier: 0.7, label: 'warm' },
+  };
+
+  // Keywords that hint at emotional weight
+  const stormWords = ['anxious','anxiety','afraid','scared','angry','hate','furious','panic','dread','terrified','hopeless','worthless','failure','despair'];
+  const greyWords = ['worried','sad','tired','stressed','overwhelmed','lonely','frustrated','confused','lost','stuck','uncertain','doubt','regret'];
+  const goldenWords = ['grateful','thankful','love','happy','joy','peace','calm','hope','kind','beautiful','blessed','appreciate','wonderful','gentle'];
+
+  function classifyThought(text) {
+    const lower = text.toLowerCase();
+    if (stormWords.some(w => lower.includes(w))) return 'storm';
+    if (greyWords.some(w => lower.includes(w))) return 'grey';
+    if (goldenWords.some(w => lower.includes(w))) return 'golden';
+    if (text.length < 15) return 'light';
+    return 'normal';
+  }
+
+  function createCloud(text, type) {
+    if (clouds.length >= MAX_CLOUDS) return;
+    const ct = cloudTypes[type];
+    const baseSize = (60 + Math.random() * 40) * ct.size;
+    const y = 0.1 + Math.random() * 0.5; // vertical position ratio
+    const cloud = {
+      text,
+      type,
+      x: -0.15, // start off left
+      y,
+      baseSize,
+      width: baseSize * (2.2 + Math.random() * 0.8),
+      height: baseSize * (0.8 + Math.random() * 0.3),
+      speed: (0.008 + Math.random() * 0.012) * ct.speed,
+      wobbleAmp: 2 + Math.random() * 4,
+      wobbleSpeed: 0.3 + Math.random() * 0.5,
+      wobbleOffset: Math.random() * Math.PI * 2,
+      life: 0,
+      maxLife: CLOUD_LIFESPAN_BASE * ct.lifeMultiplier + Math.random() * 10,
+      opacity: 0,
+      targetOpacity: ct.opacity,
+      blobs: generateCloudBlobs(),
+      windOffset: { x: 0, y: 0 },
+      dissolving: false,
+    };
+    clouds.push(cloud);
+    totalThoughtsReleased++;
+    updateCounter();
+  }
+
+  function generateCloudBlobs() {
+    const count = 5 + Math.floor(Math.random() * 5);
+    return Array.from({ length: count }, () => ({
+      rx: (Math.random() - 0.5) * 0.8,
+      ry: (Math.random() - 0.5) * 0.5,
+      size: 0.3 + Math.random() * 0.5,
+      opacity: 0.5 + Math.random() * 0.5,
+    }));
+  }
+
+  function drawCloud(cloud, time) {
+    const ct = cloudTypes[cloud.type];
+    const cx = cloud.x * W + cloud.windOffset.x;
+    const wobble = Math.sin(time * cloud.wobbleSpeed + cloud.wobbleOffset) * cloud.wobbleAmp;
+    const cy = cloud.y * H + wobble + cloud.windOffset.y;
+    const w = cloud.width;
+    const h = cloud.height;
+    const alpha = cloud.opacity;
+
+    if (alpha < 0.01) return;
+
+    // Draw layered blobs for organic cloud shape
+    cloud.blobs.forEach(blob => {
+      const bx = cx + blob.rx * w;
+      const by = cy + blob.ry * h;
+      const bs = blob.size * Math.min(w, h) * 0.65;
+      const grad = ctx.createRadialGradient(bx, by, 0, bx, by, bs);
+      const [r, g, b] = ct.color;
+      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * blob.opacity * 0.8})`);
+      grad.addColorStop(0.5, `rgba(${r},${g},${b},${alpha * blob.opacity * 0.4})`);
+      grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.beginPath();
+      ctx.arc(bx, by, bs, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    });
+
+    // Draw text label on cloud
+    if (cloud.text && alpha > 0.1) {
+      const textAlpha = Math.min(alpha * 1.5, 0.7);
+      ctx.save();
+      ctx.font = `300 ${Math.max(11, Math.min(14, w * 0.06))}px 'Cormorant Garamond', serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = `rgba(255,255,255,${textAlpha})`;
+      // word wrap for long thoughts
+      const maxWidth = w * 0.7;
+      const words = cloud.text.split(' ');
+      let lines = [];
+      let currentLine = '';
+      words.forEach(word => {
+        const test = currentLine ? currentLine + ' ' + word : word;
+        if (ctx.measureText(test).width > maxWidth && currentLine) {
+          lines.push(currentLine);
+          currentLine = word;
+        } else {
+          currentLine = test;
+        }
+      });
+      if (currentLine) lines.push(currentLine);
+      const lineHeight = 18;
+      const startY = cy - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((line, i) => {
+        ctx.fillText(line, cx, startY + i * lineHeight);
+      });
+      ctx.restore();
+    }
+  }
+
+  // ─── Ambient Particles (light motes) ───
+  const motes = Array.from({ length: 30 }, () => ({
+    x: Math.random(), y: Math.random(),
+    size: Math.random() * 2 + 0.5,
+    speed: 0.0002 + Math.random() * 0.0006,
+    drift: Math.random() * 0.0003,
+    phase: Math.random() * Math.PI * 2,
+    glowSpeed: 0.5 + Math.random() * 1.5,
+  }));
+
+  function drawMotes(time, skyColors) {
+    const brightness = (skyColors.mid[0] + skyColors.mid[1] + skyColors.mid[2]) / 3;
+    // motes visible more during day, less at night
+    const baseAlpha = Math.max(0.05, Math.min(0.3, brightness / 400));
+    motes.forEach(m => {
+      m.y -= m.speed;
+      m.x += Math.sin(time * 0.5 + m.phase) * m.drift;
+      if (m.y < -0.05) { m.y = 1.05; m.x = Math.random(); }
+      if (m.x < -0.05) m.x = 1.05;
+      if (m.x > 1.05) m.x = -0.05;
+      const glow = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(time * m.glowSpeed + m.phase));
+      ctx.beginPath();
+      ctx.arc(m.x * W, m.y * H, m.size, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,255,240,${baseAlpha * glow})`;
+      ctx.fill();
+    });
+  }
+
+  // ─── Audio System (Web Audio API, generative) ───
+  let masterGain, windNode, padNodes = [];
+
+  function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0;
+    masterGain.connect(audioCtx.destination);
+
+    // Wind (filtered noise)
+    const bufferSize = audioCtx.sampleRate * 4;
+    const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    windNode = audioCtx.createBufferSource();
+    windNode.buffer = noiseBuffer;
+    windNode.loop = true;
+    const windFilter = audioCtx.createBiquadFilter();
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = 300;
+    windFilter.Q.value = 0.5;
+    const windGain = audioCtx.createGain();
+    windGain.gain.value = 0.06;
+    windNode.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(masterGain);
+    windNode.start();
+
+    // Ambient pad (gentle sine layers)
+    const notes = [130.81, 196.00, 261.63, 329.63]; // C3, G3, C4, E4
+    notes.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const oscGain = audioCtx.createGain();
+      oscGain.gain.value = 0.012;
+      // Gentle LFO for movement
+      const lfo = audioCtx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.05 + i * 0.02;
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 0.005;
+      lfo.connect(lfoGain);
+      lfoGain.connect(oscGain.gain);
+      lfo.start();
+      osc.connect(oscGain);
+      oscGain.connect(masterGain);
+      osc.start();
+      padNodes.push({ osc, lfo, oscGain });
+    });
+  }
+
+  function setAudioEnabled(enabled) {
+    soundEnabled = enabled;
+    document.getElementById('sound-toggle').textContent = enabled ? '♪' : '♩';
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+    masterGain.gain.linearRampToValueAtTime(enabled ? 0.8 : 0, now + 1.5);
+  }
+
+  // ─── Breath Label Update ───
+  function updateBreathLabel(time) {
+    const cycle = ((time % 8) / 8); // 0 to 1 over 8 seconds
+    const label = document.getElementById('breath-label');
+    if (cycle < 0.25) label.textContent = 'breathe in';
+    else if (cycle < 0.50) label.textContent = 'hold';
+    else if (cycle < 0.75) label.textContent = 'breathe out';
+    else label.textContent = 'rest';
+  }
+
+  // ─── Wisdom Whispers ───
+  const wisdoms = [
+    "You are not your thoughts. You are the sky.",
+    "This too is weather. It will pass.",
+    "Notice without grasping. Let it drift.",
+    "The sky has never been harmed by a storm.",
+    "No cloud has ever stayed forever.",
+    "What you resist persists. What you observe dissolves.",
+    "Stillness is not the absence of movement.",
+    "Between your thoughts, there is silence. That silence is you.",
+    "Clouds do not ask permission to leave.",
+    "Your attention is gentle wind, not a fist.",
+    "Heavy skies hold the most beautiful sunsets.",
+    "Even storms nourish the earth.",
+    "The blue sky behind the clouds has never left.",
+    "Each passing thought proves: nothing is permanent.",
+    "Rest in the space between two breaths.",
+  ];
+  let lastWisdomTime = 0;
+  let wisdomIndex = 0;
+
+  function maybeShowWisdom(elapsed) {
+    const interval = 25; // seconds between wisdoms
+    if (elapsed - lastWisdomTime > interval) {
+      lastWisdomTime = elapsed;
+      const el = document.getElementById('wisdom');
+      el.classList.remove('visible');
+      setTimeout(() => {
+        el.textContent = wisdoms[wisdomIndex % wisdoms.length];
+        el.classList.add('visible');
+        wisdomIndex++;
+      }, 500);
+      setTimeout(() => el.classList.remove('visible'), 8000);
+    }
+  }
+
+  // ─── Auto-generate ambient thoughts ───
+  const ambientThoughts = [
+    "what if things don't work out",
+    "I should be doing something",
+    "remember to respond later",
+    "am I wasting time",
+    "this is nice",
+    "I wonder what's next",
+    "things feel uncertain",
+    "just be here",
+    "there's so much to do",
+    "it's okay to rest",
+    "what was I thinking about",
+    "maybe I should check my phone",
+    "this moment is enough",
+  ];
+  let lastAmbientTime = 0;
+  let ambientIndex = 0;
+
+  function maybeAddAmbient(elapsed) {
+    // Only if few user clouds and not too many clouds
+    if (clouds.length >= 6 || elapsed - lastAmbientTime < 12) return;
+    if (Math.random() > 0.3) return; // not every check
+    lastAmbientTime = elapsed;
+    const text = ambientThoughts[ambientIndex % ambientThoughts.length];
+    ambientIndex++;
+    createCloud(text, classifyThought(text));
+  }
+
+  // ─── UI Helpers ───
+  function updateCounter() {
+    const el = document.getElementById('cloud-counter');
+    const active = clouds.length;
+    const dissolved = totalThoughtsDissolved;
+    el.textContent = `${active} thought${active !== 1 ? 's' : ''} drifting · ${dissolved} dissolved`;
+  }
+
+  function updateTimer(elapsed) {
+    const m = Math.floor(elapsed / 60);
+    const s = Math.floor(elapsed % 60);
+    document.getElementById('session-timer').textContent =
+      `${m}:${s.toString().padStart(2, '0')} sitting`;
+  }
+
+  // ─── Mouse / Touch Interaction ───
+  function onPointerMove(e) {
+    const x = e.touches ? e.touches[0].clientX : e.clientX;
+    const y = e.touches ? e.touches[0].clientY : e.clientY;
+    mouseX = x; mouseY = y;
+    mouseActive = true;
+  }
+  function onPointerEnd() { mouseActive = false; }
+
+  canvas.addEventListener('mousemove', onPointerMove);
+  canvas.addEventListener('touchmove', e => { e.preventDefault(); onPointerMove(e); }, { passive: false });
+  canvas.addEventListener('mouseup', onPointerEnd);
+  canvas.addEventListener('touchend', onPointerEnd);
+
+  // ─── Main Loop ───
+  let lastTime = 0;
+
+  function update(timestamp) {
+    if (!started) { requestAnimationFrame(update); return; }
+
+    const time = timestamp * 0.001; // seconds
+    const dt = Math.min(time - (lastTime || time), 0.1);
+    lastTime = time;
+
+    const elapsed = (Date.now() - sessionStart) / 1000;
+    sessionDuration = elapsed;
+
+    // Sky phase advances: full cycle in ~5 minutes
+    skyPhase = (elapsed / 300) % 1;
+    const skyColors = getSkyColors(skyPhase);
+
+    // ─── Draw Sky Gradient ───
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    const [tr, tg, tb] = skyColors.top;
+    const [mr, mg, mb] = skyColors.mid;
+    const [br, bg, bb] = skyColors.bot;
+    grad.addColorStop(0, `rgb(${tr},${tg},${tb})`);
+    grad.addColorStop(0.5, `rgb(${mr},${mg},${mb})`);
+    grad.addColorStop(1, `rgb(${br},${bg},${bb})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Stars
+    drawStars(skyColors.stars, time);
+
+    // Motes
+    drawMotes(time, skyColors);
+
+    // ─── Update & Draw Clouds ───
+    for (let i = clouds.length - 1; i >= 0; i--) {
+      const c = clouds[i];
+      c.life += dt;
+      c.x += c.speed * dt;
+
+      // Fade in
+      if (c.life < 2) {
+        c.opacity = Math.min(c.targetOpacity, c.opacity + dt * c.targetOpacity * 0.6);
+      }
+
+      // Natural dissolution: fade out in last 20% of life
+      const lifeFrac = c.life / c.maxLife;
+      if (lifeFrac > 0.8) {
+        c.dissolving = true;
+        c.opacity = c.targetOpacity * (1 - (lifeFrac - 0.8) / 0.2);
+      }
+
+      // Also dissolve if drifted far off screen
+      if (c.x > 1.3) {
+        c.opacity -= dt * 0.5;
+      }
+
+      // Wind interaction: gently push clouds near cursor
+      if (mouseActive) {
+        const cx = c.x * W;
+        const cy = c.y * H;
+        const dx = cx - mouseX;
+        const dy = cy - mouseY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const influence = Math.max(0, 1 - dist / 250);
+        if (influence > 0) {
+          // push away gently
+          const angle = Math.atan2(dy, dx);
+          c.windOffset.x += Math.cos(angle) * influence * 40 * dt;
+          c.windOffset.y += Math.sin(angle) * influence * 20 * dt;
+        }
+      }
+      // Wind offset decays
+      c.windOffset.x *= 0.98;
+      c.windOffset.y *= 0.98;
+
+      drawCloud(c, time);
+
+      // Remove dead clouds
+      if (c.opacity <= 0.005 || c.life > c.maxLife * 1.1) {
+        clouds.splice(i, 1);
+        totalThoughtsDissolved++;
+        updateCounter();
+      }
+    }
+
+    // ─── UI Updates ───
+    updateBreathLabel(time);
+    updateTimer(elapsed);
+    maybeShowWisdom(elapsed);
+    maybeAddAmbient(elapsed);
+
+    // ─── Session completion check (optional, ~5 min) ───
+    if (elapsed > 300 && !completed && clouds.length === 0) {
+      showCompletion();
+    }
+
+    requestAnimationFrame(update);
+  }
+
+  // ─── Session Management ───
+  function startSession() {
+    const intro = document.getElementById('intro');
+    intro.classList.add('hidden');
+
+    setTimeout(() => {
+      started = true;
+      sessionStart = Date.now();
+      lastTime = 0;
+
+      document.getElementById('thought-area').classList.add('visible');
+      document.getElementById('breath-guide').classList.add('visible');
+      document.getElementById('cloud-counter').classList.add('visible');
+      document.getElementById('session-timer').classList.add('visible');
+      document.getElementById('sound-toggle').classList.add('visible');
+
+      // Seed a couple ambient clouds
+      setTimeout(() => createCloud("just noticing", "light"), 1500);
+      setTimeout(() => createCloud("what's on my mind right now", "normal"), 4000);
+
+      updateCounter();
+
+      // Init and start audio
+      initAudio();
+      setAudioEnabled(true);
+    }, 800);
+  }
+
+  function showCompletion() {
+    completed = true;
+    const stats = document.getElementById('completion-stats');
+    const mins = Math.floor(sessionDuration / 60);
+    const secs = Math.floor(sessionDuration % 60);
+    stats.innerHTML = `You sat with ${totalThoughtsReleased} thought${totalThoughtsReleased !== 1 ? 's' : ''}.<br>
+      All ${totalThoughtsDissolved} dissolved on their own.<br>
+      ${mins} minute${mins !== 1 ? 's' : ''} and ${secs} second${secs !== 1 ? 's' : ''} of presence.`;
+    document.getElementById('completion').classList.add('visible');
+    document.getElementById('thought-area').classList.remove('visible');
+
+    // Fade audio gently
+    if (audioCtx) {
+      const now = audioCtx.currentTime;
+      masterGain.gain.linearRampToValueAtTime(0.3, now + 5);
+    }
+  }
+
+  function restart() {
+    completed = false;
+    totalThoughtsReleased = 0;
+    totalThoughtsDissolved = 0;
+    clouds.length = 0;
+    wisdomIndex = 0;
+    lastWisdomTime = 0;
+    lastAmbientTime = 0;
+    sessionStart = Date.now();
+    document.getElementById('completion').classList.remove('visible');
+    document.getElementById('thought-area').classList.add('visible');
+    updateCounter();
+
+    if (audioCtx && soundEnabled) {
+      const now = audioCtx.currentTime;
+      masterGain.gain.linearRampToValueAtTime(0.8, now + 2);
+    }
+
+    setTimeout(() => createCloud("beginning again", "light"), 1000);
+  }
+
+  // ─── Event Listeners ───
+  document.getElementById('begin-btn').addEventListener('click', startSession);
+  document.getElementById('restart-btn').addEventListener('click', restart);
+
+  document.getElementById('sound-toggle').addEventListener('click', () => {
+    if (!audioCtx) initAudio();
+    setAudioEnabled(!soundEnabled);
+  });
+
+  function releaseThought() {
+    const input = document.getElementById('thought-input');
+    const text = input.value.trim();
+    if (!text) return;
+    const type = classifyThought(text);
+    createCloud(text, type);
+    input.value = '';
+    input.focus();
+  }
+
+  document.getElementById('release-btn').addEventListener('click', releaseThought);
+  document.getElementById('thought-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); releaseThought(); }
+  });
+
+  // Prevent zoom on double-tap (mobile)
+  document.addEventListener('dblclick', e => e.preventDefault());
+
+  // ─── Start Animation Loop ───
+  requestAnimationFrame(update);
+
+})();
+</script>
+</body>
+</html>
